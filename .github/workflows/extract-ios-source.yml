@@ -1,0 +1,59 @@
+name: Extract iOS source archive
+
+on:
+  push:
+    branches:
+      - One-Premium
+    paths:
+      - ios_source.tar.gz
+      - .github/workflows/extract-ios-source.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-ios-source
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out One-Premium
+        uses: actions/checkout@v4
+        with:
+          ref: One-Premium
+          fetch-depth: 0
+
+      - name: Validate and extract archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s ios_source.tar.gz
+          mkdir -p /tmp/pellazgo-ios-source
+          python3 - <<'PY'
+          import tarfile
+          from pathlib import PurePosixPath
+          archive = "ios_source.tar.gz"
+          with tarfile.open(archive, "r:gz") as tar:
+              for member in tar.getmembers():
+                  path = PurePosixPath(member.name)
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(f"Unsafe archive path rejected: {member.name}")
+              tar.extractall("/tmp/pellazgo-ios-source", filter="data")
+          PY
+
+      - name: Copy extracted files into repository
+        run: |
+          set -euo pipefail
+          rsync -a --exclude='.git' /tmp/pellazgo-ios-source/ ./
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted file changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Extract iOS source archive"
+          git push origin HEAD:One-Premium
