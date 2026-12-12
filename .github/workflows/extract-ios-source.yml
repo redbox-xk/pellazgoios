@@ -5,6 +5,7 @@ on:
     branches:
       - One-Premium
     paths:
+      - README.md
       - ios_source.tar.gz
       - .github/workflows/extract-ios-source.yml
   workflow_dispatch:
